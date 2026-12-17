@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Daily Sales ETL — Kelechukwu Innocent Ede</title>
+  <meta name="description" content="Automated batch pipeline that turns nightly point-of-sale exports into a tested star schema, orchestrated by Apache Airflow and modelled with dbt on PostgreSQL, running in Docker." />
+  <meta property="og:title" content="Retail Daily Sales ETL — Airflow, dbt, PostgreSQL, Docker" />
+  <meta property="og:description" content="A data engineering case study by Kelechukwu Innocent Ede: a daily pipeline with idempotent loads, a dbt star schema and automated data tests." />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Kelechiede/retail-sales-etl/main/docs/images/airflow-graph.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --ink: #0e0e0e; --ink-2: #3a3a3a; --ink-3: #7a7a7a;
+      --paper: #f5f2ec; --paper-2: #eceae3; --paper-3: #e2dfd7;
+      --accent: #1a5c3a; --accent-lt: #d6ede2;
+      --amber: #c85a00; --amber-lt: #fdebd8;
+      --rule: rgba(14,14,14,0.12);
+      --serif: 'DM Serif Display', Georgia, serif;
+      --sans: 'Outfit', system-ui, sans-serif;
+      --mono: 'DM Mono', monospace;
+      --radius: 6px; --max: 900px;
+    }
+    html { scroll-behavior: smooth; }
+    body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+
+    nav { position: sticky; top: 0; z-index: 100; background: rgba(245,242,236,0.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); padding: 0 1.5rem; }
+    .nav-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 56px; }
+    .nav-logo { font-family: var(--serif); font-size: 1.1rem; color: var(--ink); text-decoration: none; }
+    .nav-back { font-size: 0.8rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
+    .nav-back:hover { color: var(--accent); }
+
+    main { max-width: var(--max); margin: 0 auto; padding: 4rem 1.5rem 5rem; }
+    .eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; }
+    h1 { font-family: var(--serif); font-size: clamp(2.4rem, 5vw, 3.6rem); line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 1.2rem; }
+    h1 em { font-style: italic; color: var(--accent); }
+    .lead { font-size: 1.1rem; color: var(--ink-2); max-width: 680px; margin-bottom: 2rem; }
+
+    .meta { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; padding: 1.2rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: 2rem; }
+    .meta div { font-size: 0.85rem; color: var(--ink-2); }
+    .meta strong { display: block; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+
+    .actions { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 3rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; border-radius: var(--radius); font-size: 0.88rem; font-weight: 500; text-decoration: none; transition: all 0.2s; }
+    .btn-primary { background: var(--ink); color: var(--paper); }
+    .btn-primary:hover { background: var(--accent); }
+    .btn-outline { border: 1px solid var(--rule); color: var(--ink); }
+    .btn-outline:hover { background: var(--paper-2); }
+
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 3.5rem; }
+    .stat { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem; text-align: center; }
+    .stat-num { font-family: var(--serif); font-size: 1.7rem; display: block; }
+    .stat-label { font-size: 0.7rem; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; }
+
+    h2 { font-family: var(--serif); font-size: 1.8rem; letter-spacing: -0.01em; margin: 3rem 0 1rem; }
+    p { color: var(--ink-2); margin-bottom: 1rem; }
+    ol, ul { margin: 0 0 1rem 1.3rem; color: var(--ink-2); }
+    li { margin-bottom: 0.5rem; }
+    li strong, p strong { color: var(--ink); font-weight: 500; }
+    code { font-family: var(--mono); font-size: 0.85em; background: var(--paper-3); padding: 1px 6px; border-radius: 4px; }
+
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1.5rem 0 0.5rem; }
+    .flow .step { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.6rem 0.9rem; font-size: 0.82rem; line-height: 1.35; }
+    .flow .step b { display: block; font-family: var(--mono); font-weight: 500; font-size: 0.78rem; color: var(--accent); }
+    .flow .arrow { color: var(--ink-3); }
+    .caption { font-size: 0.82rem; color: var(--ink-3); margin-top: 0.5rem; }
+
+    figure { margin: 1.5rem 0 2rem; }
+    figure img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px; background: #fff; display: block; }
+    figcaption { font-size: 0.82rem; color: var(--ink-3); margin-top: 0.5rem; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 1rem 0 1.5rem; }
+    th, td { text-align: left; padding: 0.6rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+    th { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+    td { color: var(--ink-2); }
+
+    .problem { background: var(--paper-2); border-left: 3px solid var(--amber); border-radius: 0 var(--radius) var(--radius) 0; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+    .problem h3 { font-family: var(--sans); font-size: 1rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .problem p { margin: 0; font-size: 0.92rem; }
+
+    .stack { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+    .stack span { font-family: var(--mono); font-size: 0.72rem; padding: 3px 10px; background: var(--accent-lt); color: var(--accent); border-radius: 20px; }
+
+    footer { background: #080808; color: rgba(245,242,236,0.45); padding: 2rem; text-align: center; font-size: 0.78rem; font-family: var(--mono); letter-spacing: 0.05em; }
+    footer a { color: rgba(245,242,236,0.6); text-decoration: none; }
+    footer a:hover { color: #6fcfa0; }
+
+    @media (max-width: 700px) {
+      .stats { grid-template-columns: 1fr 1fr; }
+      .flow { flex-direction: column; align-items: stretch; }
+      .flow .arrow { transform: rotate(90deg); text-align: center; }
+      table { font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="nav-inner">
+      <a class="nav-logo" href="index.html">K. I. Ede</a>
+      <a class="nav-back" href="index.html#projects">&larr; All projects</a>
+    </div>
+  </nav>
+
+  <main>
+    <p class="eyebrow">Data engineering &middot; Case study</p>
+    <h1>Retail Daily Sales <em>ETL</em></h1>
+    <p class="lead">
+      An automated batch pipeline that turns a store's nightly point-of-sale export into a tested,
+      analytics-ready star schema, refreshed every morning at 06:00 by Apache Airflow.
+    </p>
+
+    <div class="meta">
+      <div><strong>Role</strong>Data engineer (solo project)</div>
+      <div><strong>Date</strong>December 2026</div>
+      <div><strong>Status</strong>Running daily</div>
+    </div>
+
+    <div class="stack">
+      <span>Python</span><span>SQL</span><span>Apache Airflow 3</span><span>dbt Core</span><span>PostgreSQL 16</span><span>Docker</span>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/Kelechiede/retail-sales-etl" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+      <a class="btn btn-outline" href="index.html#contact">Get in touch</a>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-num">~41 s</span><span class="stat-label">End-to-end run</span></div>
+      <div class="stat"><span class="stat-num">17/17</span><span class="stat-label">Builds &amp; tests pass</span></div>
+      <div class="stat"><span class="stat-num">7,000+</span><span class="stat-label">Order lines loaded</span></div>
+      <div class="stat"><span class="stat-num">06:00</span><span class="stat-label">Runs daily</span></div>
+    </div>
+
+    <h2>The problem</h2>
+    <p>
+      Store managers want yesterday's revenue, orders and average order value for each store before
+      the day starts. The point-of-sale system only produces a raw CSV export each night. Cleaning it
+      by hand is slow, and nothing stops a bad file from reaching the report.
+    </p>
+
+    <h2>What I built</h2>
+    <p>A pipeline that runs every morning without anyone touching it:</p>
+    <ol>
+      <li><strong>Generate.</strong> A Python script simulates the nightly POS export, seeded by date so every run is reproducible.</li>
+      <li><strong>Load.</strong> An idempotent loader writes each file into <code>raw.sales</code> in a single transaction and records it in <code>raw.load_log</code>. Re-running never duplicates data.</li>
+      <li><strong>Transform.</strong> dbt builds a staging view, a star schema (<code>fct_sales</code> with store, product and date dimensions) and a daily revenue mart for managers. The fact table is incremental, so each run processes only new days.</li>
+      <li><strong>Test.</strong> 11 data tests (unique and not-null keys, fact-to-dimension relationships, and a custom no-negative-revenue rule) block bad data before it reaches a dashboard.</li>
+    </ol>
+
+    <div class="flow" aria-label="Pipeline architecture">
+      <div class="step"><b>generate_sales.py</b>daily POS CSV</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>load.py</b>idempotent loader</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>PostgreSQL</b>raw.sales</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>dbt staging</b>stg_sales</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>dbt marts</b>fct_sales + dims</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>agg_daily_revenue</b>for managers</div>
+    </div>
+    <p class="caption">Every step runs as a task in the Airflow DAG <code>retail_daily</code>, with automatic retries, inside Docker.</p>
+
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/retail-sales-etl/main/docs/images/airflow-graph.png" alt="Airflow graph view of the retail_daily DAG: generate, load, dbt_run and dbt_test tasks, all successful" loading="lazy" />
+      <figcaption>Airflow DAG: the four tasks run in order every morning.</figcaption>
+    </figure>
+
+    <h2>Data model</h2>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/retail-sales-etl/main/docs/images/dbt-lineage.png" alt="dbt lineage graph from raw.sales through stg_sales to the fact and dimension tables and agg_daily_revenue" loading="lazy" />
+      <figcaption>dbt lineage: raw data flows through staging into the star schema and the revenue mart.</figcaption>
+    </figure>
+    <table>
+      <thead><tr><th>Model</th><th>Type</th><th>Grain</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>stg_sales</code></td><td>view</td><td>order line</td><td>Casts types, builds a line key, removes duplicates</td></tr>
+        <tr><td><code>fct_sales</code></td><td>incremental table</td><td>order line</td><td>Revenue fact; only new days processed each run</td></tr>
+        <tr><td><code>dim_store</code></td><td>table</td><td>store</td><td>Store lookup</td></tr>
+        <tr><td><code>dim_product</code></td><td>table</td><td>product</td><td>Product lookup with current price</td></tr>
+        <tr><td><code>dim_date</code></td><td>table</td><td>day</td><td>Calendar attributes (weekday, ISO week, weekend)</td></tr>
+        <tr><td><code>agg_daily_revenue</code></td><td>table</td><td>day &times; store</td><td>Orders, units, revenue, average order value</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results</h2>
+    <p>
+      A full run takes about 41 seconds (generate 15 s, load 1.2 s, dbt run 7.9 s, dbt test 4.5 s).
+      All 17 dbt builds and tests pass, and the managers' daily revenue query returns in 0.028 s.
+    </p>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/retail-sales-etl/main/docs/images/revenue-query.png" alt="SQL query results: daily revenue, orders, units and average order value per store" loading="lazy" />
+      <figcaption>The managers' table: revenue, orders and average order value per store per day.</figcaption>
+    </figure>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/retail-sales-etl/main/docs/images/airflow-task-durations.png" alt="Airflow run durations and slowest task instances" loading="lazy" />
+      <figcaption>Run durations in Airflow, with the slowest tasks highlighted.</figcaption>
+    </figure>
+
+    <h2>Problems I solved along the way</h2>
+    <div class="problem">
+      <h3>Airflow containers failing their health checks</h3>
+      <p>Installing Python packages every time a container started was slow and fragile. I built a custom Airflow image instead, with dbt in its own virtual environment so its dependencies cannot clash with Airflow's. Startup became fast and repeatable.</p>
+    </div>
+    <div class="problem">
+      <h3>Re-runs duplicating data</h3>
+      <p>A load log plus one transaction per file made the loader idempotent: a file that is already loaded is skipped, and a failed file leaves nothing half-written.</p>
+    </div>
+    <div class="problem">
+      <h3>An unwanted cloud sign-in inside a scheduled job</h3>
+      <p>A plugin bundled with dbt 1.12 tried to open a browser login. I switched it off through configuration, both locally and in the Airflow DAG, so scheduled runs never wait for a person.</p>
+    </div>
+    <div class="problem">
+      <h3>Database not restarting after a host reboot</h3>
+      <p>After an unexpected restart, Airflow came back but the warehouse did not. Adding a restart policy to the warehouse service means the whole stack now recovers on its own.</p>
+    </div>
+
+    <h2>What I would add next</h2>
+    <ul>
+      <li>GitHub Actions CI running <code>dbt build</code> on every pull request.</li>
+      <li>A dbt snapshot to track product price history.</li>
+      <li>Source freshness checks with failure alerts to Slack or email.</li>
+      <li>A Power BI dashboard on the daily revenue mart.</li>
+    </ul>
+
+    <p style="margin-top:2.5rem;font-size:0.88rem;color:var(--ink-3);">All data in this project is synthetic.</p>
+
+    <div class="actions" style="margin-top:1.5rem;">
+      <a class="btn btn-primary" href="https://github.com/Kelechiede/retail-sales-etl" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+      <a class="btn btn-outline" href="index.html#projects">&larr; Back to all projects</a>
+    </div>
+  </main>
+
+  <footer>
+    <p>
+      &copy; 2026 Kelechukwu Innocent Ede &nbsp;&middot;&nbsp;
+      <a href="mailto:info@kelechiededata.org">info@kelechiededata.org</a> &nbsp;&middot;&nbsp;
+      <a href="https://www.linkedin.com/in/kelechukwu-ede" target="_blank" rel="noopener">LinkedIn</a> &nbsp;&middot;&nbsp;
+      <a href="https://github.com/Kelechiede" target="_blank" rel="noopener">GitHub</a>
+    </p>
+  </footer>
+
+</body>
+</html>
