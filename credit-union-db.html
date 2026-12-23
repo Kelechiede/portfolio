@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Credit Union Database — Kelechukwu Innocent Ede</title>
+  <meta name="description" content="A PostgreSQL database for a credit union: 3NF schema, 5 million transactions, and a month-end statement query made about 1,500 times faster with one composite index." />
+  <meta property="og:title" content="Credit Union Database — PostgreSQL query tuning on 5M rows" />
+  <meta property="og:description" content="A database developer case study by Kelechukwu Innocent Ede: month-end query from 113 ms to 0.08 ms, reading 18 pages instead of 46,750." />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Kelechiede/credit-union-db/main/docs/images/erd.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --ink: #0e0e0e; --ink-2: #3a3a3a; --ink-3: #7a7a7a;
+      --paper: #f5f2ec; --paper-2: #eceae3; --paper-3: #e2dfd7;
+      --accent: #1a5c3a; --accent-lt: #d6ede2;
+      --amber: #c85a00; --amber-lt: #fdebd8;
+      --rule: rgba(14,14,14,0.12);
+      --serif: 'DM Serif Display', Georgia, serif;
+      --sans: 'Outfit', system-ui, sans-serif;
+      --mono: 'DM Mono', monospace;
+      --radius: 6px; --max: 900px;
+    }
+    html { scroll-behavior: smooth; }
+    body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+
+    nav { position: sticky; top: 0; z-index: 100; background: rgba(245,242,236,0.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); padding: 0 1.5rem; }
+    .nav-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 56px; }
+    .nav-logo { font-family: var(--serif); font-size: 1.1rem; color: var(--ink); text-decoration: none; }
+    .nav-back { font-size: 0.8rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
+    .nav-back:hover { color: var(--accent); }
+
+    main { max-width: var(--max); margin: 0 auto; padding: 4rem 1.5rem 5rem; }
+    .eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; }
+    h1 { font-family: var(--serif); font-size: clamp(2.4rem, 5vw, 3.6rem); line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 1.2rem; }
+    h1 em { font-style: italic; color: var(--accent); }
+    .lead { font-size: 1.1rem; color: var(--ink-2); max-width: 680px; margin-bottom: 2rem; }
+
+    .meta { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; padding: 1.2rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: 2rem; }
+    .meta div { font-size: 0.85rem; color: var(--ink-2); }
+    .meta strong { display: block; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+
+    .actions { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 3rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; border-radius: var(--radius); font-size: 0.88rem; font-weight: 500; text-decoration: none; transition: all 0.2s; }
+    .btn-primary { background: var(--ink); color: var(--paper); }
+    .btn-primary:hover { background: var(--accent); }
+    .btn-outline { border: 1px solid var(--rule); color: var(--ink); }
+    .btn-outline:hover { background: var(--paper-2); }
+
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 3.5rem; }
+    .stat { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem; text-align: center; }
+    .stat-num { font-family: var(--serif); font-size: 1.7rem; display: block; }
+    .stat-label { font-size: 0.7rem; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; }
+
+    h2 { font-family: var(--serif); font-size: 1.8rem; letter-spacing: -0.01em; margin: 3rem 0 1rem; }
+    p { color: var(--ink-2); margin-bottom: 1rem; }
+    ol, ul { margin: 0 0 1rem 1.3rem; color: var(--ink-2); }
+    li { margin-bottom: 0.5rem; }
+    li strong, p strong { color: var(--ink); font-weight: 500; }
+    code { font-family: var(--mono); font-size: 0.85em; background: var(--paper-3); padding: 1px 6px; border-radius: 4px; }
+
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1.5rem 0 0.5rem; }
+    .flow .step { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.6rem 0.9rem; font-size: 0.82rem; line-height: 1.35; }
+    .flow .step b { display: block; font-family: var(--mono); font-weight: 500; font-size: 0.78rem; color: var(--accent); }
+    .flow .arrow { color: var(--ink-3); }
+    .caption { font-size: 0.82rem; color: var(--ink-3); margin-top: 0.5rem; }
+
+    figure { margin: 1.5rem 0 2rem; }
+    figure img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px; background: #fff; display: block; }
+    figcaption { font-size: 0.82rem; color: var(--ink-3); margin-top: 0.5rem; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 1rem 0 1.5rem; }
+    th, td { text-align: left; padding: 0.6rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+    th { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+    td { color: var(--ink-2); }
+
+    .problem { background: var(--paper-2); border-left: 3px solid var(--amber); border-radius: 0 var(--radius) var(--radius) 0; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+    .problem h3 { font-family: var(--sans); font-size: 1rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .problem p { margin: 0; font-size: 0.92rem; }
+
+    .stack { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+    .stack span { font-family: var(--mono); font-size: 0.72rem; padding: 3px 10px; background: var(--accent-lt); color: var(--accent); border-radius: 20px; }
+
+    footer { background: #080808; color: rgba(245,242,236,0.45); padding: 2rem; text-align: center; font-size: 0.78rem; font-family: var(--mono); letter-spacing: 0.05em; }
+    footer a { color: rgba(245,242,236,0.6); text-decoration: none; }
+    footer a:hover { color: #6fcfa0; }
+
+    pre { font-family: var(--mono); font-size: 0.76rem; line-height: 1.55; background: #111; color: #e8e6e0; padding: 1rem 1.1rem; border-radius: 8px; overflow-x: auto; margin: 0.5rem 0 0.4rem; }
+    pre .hl { color: #f5a65b; }
+    pre .ok { color: #6fcfa0; }
+    .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 1rem 0 0.5rem; }
+    .plans > div { min-width: 0; }
+    .plan-label { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+    .bars { margin: 1.2rem 0 0.4rem; }
+    .bar-row { display: grid; grid-template-columns: 110px 1fr 90px; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.85rem; }
+    .bar-row .lbl { color: var(--ink-2); }
+    .bar-row .val { font-family: var(--mono); font-size: 0.8rem; text-align: right; }
+    .bar { height: 18px; border-radius: 3px; }
+    .bar.before { background: var(--amber); }
+    .bar.after { background: var(--accent); min-width: 3px; }
+    .roadmap li.done::marker { content: "\2713  "; color: var(--accent); }
+    .roadmap li.todo::marker { content: "\25CB  "; color: var(--ink-3); }
+
+    @media (max-width: 700px) {
+      .plans { grid-template-columns: 1fr; }
+      td code { word-break: break-word; }
+      table { display: block; overflow-x: auto; }
+      .bar-row { grid-template-columns: 80px 1fr 70px; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .flow { flex-direction: column; align-items: stretch; }
+      .flow .arrow { transform: rotate(90deg); text-align: center; }
+      table { font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="nav-inner">
+      <a class="nav-logo" href="index.html">K. I. Ede</a>
+      <a class="nav-back" href="index.html#projects">&larr; All projects</a>
+    </div>
+  </nav>
+
+  <main>
+    <p class="eyebrow">Database development &middot; Case study</p>
+    <h1>Credit Union <em>Database</em></h1>
+    <p class="lead">
+      A PostgreSQL database for a small credit union, loaded with five million transactions.
+      One composite index made the month-end statement query about 1,500 times faster.
+    </p>
+
+    <div class="meta">
+      <div><strong>Role</strong>Database developer (solo project)</div>
+      <div><strong>Date</strong>December 2026</div>
+      <div><strong>Status</strong>In progress: tuning done, security and recovery next</div>
+    </div>
+
+    <div class="stack">
+      <span>PostgreSQL 16</span><span>SQL</span><span>Query tuning</span><span>Indexing</span><span>Docker</span><span>DBeaver</span><span>Git</span>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/Kelechiede/credit-union-db" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+      <a class="btn btn-outline" href="index.html#contact">Get in touch</a>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-num">~1,500&times;</span><span class="stat-label">Faster query</span></div>
+      <div class="stat"><span class="stat-num">0.08 ms</span><span class="stat-label">After, from 113 ms</span></div>
+      <div class="stat"><span class="stat-num">18</span><span class="stat-label">Pages read, from 46,750</span></div>
+      <div class="stat"><span class="stat-num">5M</span><span class="stat-label">Transactions</span></div>
+    </div>
+
+    <h2>The problem</h2>
+    <p>
+      A small credit union's database is slow at month-end, has no audit trail, and nobody has
+      ever tested a restore. Members wait for statements, and the team has no evidence that its
+      data is safe. This project fixes each problem in turn and records the evidence.
+    </p>
+
+    <h2>What I built</h2>
+    <ol>
+      <li><strong>A normalised schema.</strong> Branches, members, accounts and transactions in third normal form. Money is stored as <code>numeric(12,2)</code>, never as a float, and check constraints block negative balances and invalid account or transaction types.</li>
+      <li><strong>Realistic volume.</strong> A seed script built with <code>generate_series</code> loads 5 branches, 50,000 members, 75,000 accounts and 5,000,000 transactions (472 MB) in about 48 seconds, so performance problems actually show.</li>
+      <li><strong>A measured fix.</strong> I timed the month-end statement query with <code>EXPLAIN (ANALYZE, BUFFERS)</code>, added one composite index, and timed it again on the same account and month.</li>
+    </ol>
+
+    <h2>Data model</h2>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/credit-union-db/main/docs/images/erd.png" alt="Entity relationship diagram: transactions linked to accounts, accounts to members, members to branches" loading="lazy" />
+      <figcaption>Entity relationship diagram, generated in DBeaver from the live database.</figcaption>
+    </figure>
+    <table>
+      <thead><tr><th>Table</th><th>Rows</th><th>Key rules</th></tr></thead>
+      <tbody>
+        <tr><td><code>branches</code></td><td>5</td><td>Unique branch name</td></tr>
+        <tr><td><code>members</code></td><td>50,000</td><td>Belongs to a branch; unique email</td></tr>
+        <tr><td><code>accounts</code></td><td>75,000</td><td>Chequing or savings only; balance never below zero</td></tr>
+        <tr><td><code>transactions</code></td><td>5,000,000</td><td>Five allowed types; amount always positive</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Results: the month-end statement query</h2>
+    <p>
+      The query fetches one account's transactions for one month, in time order: exactly what a
+      statement needs. Before the fix, PostgreSQL read the entire 5-million-row table to return 12 rows.
+    </p>
+
+    <div class="bars" aria-label="Execution time before and after the index">
+      <div class="bar-row"><span class="lbl">Before</span><div class="bar before" style="width:100%"></div><span class="val">113 ms</span></div>
+      <div class="bar-row"><span class="lbl">After</span><div class="bar after" style="width:0.07%"></div><span class="val">0.08 ms</span></div>
+    </div>
+    <p class="caption">Execution time with a warm cache. The "after" bar is drawn to scale: it is too short to see.</p>
+
+    <table>
+      <thead><tr><th></th><th>Before</th><th>After</th></tr></thead>
+      <tbody>
+        <tr><td>Query plan</td><td>Parallel sequential scan of the whole table</td><td>Index scan on <code>(account_id, txn_ts)</code></td></tr>
+        <tr><td>Execution time (warm cache)</td><td>113&ndash;206 ms</td><td><strong>0.08&ndash;0.10 ms</strong></td></tr>
+        <tr><td>Execution time (first run)</td><td>425 ms</td><td>4.5 ms</td></tr>
+        <tr><td>Data pages read</td><td>~46,750</td><td><strong>18</strong></td></tr>
+        <tr><td>Rows returned</td><td>12</td><td>12 (same result)</td></tr>
+      </tbody>
+    </table>
+
+    <div class="plans">
+      <div>
+        <p class="plan-label">Before</p>
+<pre><span class="hl">Parallel Seq Scan on transactions</span>
+  Rows Removed by Filter: 1666663
+  Buffers: shared hit=14903 read=31780
+Execution Time: 113.475 ms</pre>
+      </div>
+      <div>
+        <p class="plan-label">After</p>
+<pre><span class="ok">Index Scan using idx_txn_account_ts</span>
+  Index Cond: account_id = 69146 AND txn_ts &gt;= ...
+  Buffers: shared hit=18
+Execution Time: 0.077 ms</pre>
+      </div>
+    </div>
+    <p class="caption">Excerpts from the saved query plans. Full plans are in the repository under <code>docs/</code>.</p>
+
+    <h2>Why it works</h2>
+    <p>
+      The index is ordered by account first and then by time. PostgreSQL jumps straight to one
+      account's rows for the month, and they are already in time order, so both the full scan and
+      the sort disappear. Building the index took 3.9 seconds.
+    </p>
+    <p>
+      I report page counts beside times because times vary from run to run on a laptop, while the
+      number of pages read is stable. That is the fairer comparison.
+    </p>
+
+    <h2>Problems I solved along the way</h2>
+    <div class="problem">
+      <h3>A test query that returned nothing</h3>
+      <p>The first account I chose had no transactions in that month, so the "before" plan returned zero rows. I queried for the busiest account in the month and re-ran both measurements on it, so the comparison reflects a real statement.</p>
+    </div>
+    <div class="problem">
+      <h3>Cold versus warm cache</h3>
+      <p>The first run read most pages from disk (425 ms); later runs were served from memory (113&ndash;206 ms). I ran each query several times and report the warm-cache range, with the cold run listed separately.</p>
+    </div>
+
+    <h2>What comes next</h2>
+    <ul class="roadmap">
+      <li class="done">Normalised schema and ERD</li>
+      <li class="done">Five-million-row seed</li>
+      <li class="done">Query tuning with before-and-after evidence</li>
+      <li class="todo">A <code>transfer_funds</code> stored procedure with row locking and an overdraft check</li>
+      <li class="todo">An audit trail trigger recording each change as JSON</li>
+      <li class="todo">Roles, least privilege and row-level security by branch</li>
+      <li class="todo">A scripted backup and restore drill</li>
+      <li class="todo">Monthly partitioning of the transactions table</li>
+    </ul>
+
+    <p style="margin-top:2.5rem;font-size:0.88rem;color:var(--ink-3);">All data in this project is synthetic. Measured on PostgreSQL 16 in Docker, on a laptop virtual machine.</p>
+
+    <div class="actions" style="margin-top:1.5rem;">
+      <a class="btn btn-primary" href="https://github.com/Kelechiede/credit-union-db" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+      <a class="btn btn-outline" href="index.html#projects">&larr; Back to all projects</a>
+    </div>
+  </main>
+
+  <footer>
+    <p>
+      &copy; 2026 Kelechukwu Innocent Ede &nbsp;&middot;&nbsp;
+      <a href="mailto:info@kelechiededata.org">info@kelechiededata.org</a> &nbsp;&middot;&nbsp;
+      <a href="https://www.linkedin.com/in/kelechukwu-ede" target="_blank" rel="noopener">LinkedIn</a> &nbsp;&middot;&nbsp;
+      <a href="https://github.com/Kelechiede" target="_blank" rel="noopener">GitHub</a>
+    </p>
+  </footer>
+
+</body>
+</html>

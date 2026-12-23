@@ -992,10 +992,27 @@
     <div class="container">
       <p class="section-label">Selected work</p>
       <h2>Projects &amp; research</h2>
-      <p class="section-sub">15 projects spanning research, full-stack development, data analytics, database engineering, and cloud computing — all publicly hosted and linked to GitHub.</p>
+      <p class="section-sub">16 projects spanning research, full-stack development, data analytics, database engineering, and cloud computing — all publicly hosted and linked to GitHub.</p>
       <div class="projects-grid">
+        <!-- NEW: paste this directly after the line  <div class="projects-grid">  (the FIRST one), above the Retail Daily Sales ETL card -->
         <div class="project-card featured">
-          <p class="project-num green">New &mdash; Data engineering</p>
+          <p class="project-num green">New &mdash; Database development</p>
+          <p class="project-title">Credit Union Database</p>
+          <p class="project-desc">
+            PostgreSQL database for a credit union with 5 million transactions. A composite index made
+            the month-end statement query about 1,500&times; faster (113 ms to 0.08 ms), reading 18 pages
+            instead of 46,750. Normalised schema, ERD and before-and-after query plans.
+          </p>
+          <div class="project-stack">
+            <span>PostgreSQL</span><span>SQL</span><span>Indexing</span><span>Docker</span>
+          </div>
+          <div class="project-links">
+            <a href="credit-union-db.html">&#9654; Case study</a>
+            <a href="https://github.com/Kelechiede/credit-union-db" class="muted" target="_blank" rel="noopener">GitHub &rarr;</a>
+          </div>
+        </div>
+        <div class="project-card featured">
+          <p class="project-num green">Data engineering</p>
           <p class="project-title">Retail Daily Sales ETL</p>
           <p class="project-desc">
             Automated batch pipeline that turns nightly point-of-sale exports into a tested star schema,
