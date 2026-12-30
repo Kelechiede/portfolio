@@ -154,6 +154,7 @@
       <li><strong>A pure scoring engine.</strong> All typing logic lives in one module with no GUI code. The clock is injected, so tests can simulate time instead of waiting for it.</li>
       <li><strong>SQLite storage.</strong> Users, sessions and per-key statistics in three tables. Passwords are hashed with bcrypt, and accuracy is limited to 0&ndash;100 by a database constraint.</li>
       <li><strong>A desktop app.</strong> A dark Tkinter interface with login, timed and word-count tests, results, a progress page and a leaderboard.</li>
+      <li><strong>Fun extras in the browser version.</strong> A daily challenge with the same text for everyone and a streak, a code mode with Python, SQL and JavaScript snippets, a ghost that replays your best run, optional sounds, confetti for personal bests, a weak-keys practice mode, custom text, four themes, a shareable result image, and an installable offline app (PWA).</li>
       <li><strong>A browser version.</strong> One static page with no backend. Results stay in your own browser (localStorage), and a keyboard heatmap shows which keys produce the most errors.</li>
     </ol>
 
@@ -219,11 +220,10 @@
 
     <h2>What I would add next</h2>
     <ul>
-      <li>A packaged Windows download built with PyInstaller.</li>
       <li>Optional accounts for the web version, so history follows you across devices.</li>
-      <li>Custom word lists and a practice mode for your weakest keys.</li>
-      <li>Automated browser tests in CI for the web page.</li>
-    </ul>
+      <li>An online leaderboard for the daily challenge, which needs a small backend and a privacy design first.</li>
+      <li>More code languages and your own snippet packs.</li>
+      </ul>
 
     <p style="margin-top:2.5rem;font-size:0.88rem;color:var(--ink-3);">The browser version stores results only on your device and sends nothing to a server. Originally written in 2023 as a course project at OsloMet; this repository is a full rewrite.</p>
 
