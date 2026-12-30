@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud Resource Log — Kelechukwu Innocent Ede</title>
+  <meta name="description" content="A FastAPI cloud-cost tracker with JWT login, full CRUD, a live Plotly dashboard and a public deployment on Render." />
+  <meta property="og:title" content="Cloud Resource Log — FastAPI, JWT, Plotly" />
+  <meta property="og:description" content="A software engineering case study by Kelechukwu Innocent Ede: a deployed FastAPI service with login, CRUD and a live cost dashboard." />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Kelechiede/cloud-resource-log/main/docs/screenshots/dashboard.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --ink: #0e0e0e; --ink-2: #3a3a3a; --ink-3: #7a7a7a;
+      --paper: #f5f2ec; --paper-2: #eceae3; --paper-3: #e2dfd7;
+      --accent: #1a5c3a; --accent-lt: #d6ede2;
+      --amber: #c85a00; --amber-lt: #fdebd8;
+      --rule: rgba(14,14,14,0.12);
+      --serif: 'DM Serif Display', Georgia, serif;
+      --sans: 'Outfit', system-ui, sans-serif;
+      --mono: 'DM Mono', monospace;
+      --radius: 6px; --max: 900px;
+    }
+    html { scroll-behavior: smooth; }
+    body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+
+    nav { position: sticky; top: 0; z-index: 100; background: rgba(245,242,236,0.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); padding: 0 1.5rem; }
+    .nav-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 56px; }
+    .nav-logo { font-family: var(--serif); font-size: 1.1rem; color: var(--ink); text-decoration: none; }
+    .nav-back { font-size: 0.8rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
+    .nav-back:hover { color: var(--accent); }
+
+    main { max-width: var(--max); margin: 0 auto; padding: 4rem 1.5rem 5rem; }
+    .eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; }
+    h1 { font-family: var(--serif); font-size: clamp(2.4rem, 5vw, 3.6rem); line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 1.2rem; }
+    h1 em { font-style: italic; color: var(--accent); }
+    .lead { font-size: 1.1rem; color: var(--ink-2); max-width: 680px; margin-bottom: 2rem; }
+
+    .meta { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; padding: 1.2rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: 2rem; }
+    .meta div { font-size: 0.85rem; color: var(--ink-2); }
+    .meta strong { display: block; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+
+    .actions { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 3rem; }
+    .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; border-radius: var(--radius); font-size: 0.88rem; font-weight: 500; text-decoration: none; transition: all 0.2s; }
+    .btn-primary { background: var(--ink); color: var(--paper); }
+    .btn-primary:hover { background: var(--accent); }
+    .btn-outline { border: 1px solid var(--rule); color: var(--ink); }
+    .btn-outline:hover { background: var(--paper-2); }
+
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 3.5rem; }
+    .stat { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem; text-align: center; }
+    .stat-num { font-family: var(--serif); font-size: 1.7rem; display: block; }
+    .stat-label { font-size: 0.7rem; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; }
+
+    h2 { font-family: var(--serif); font-size: 1.8rem; letter-spacing: -0.01em; margin: 3rem 0 1rem; }
+    p { color: var(--ink-2); margin-bottom: 1rem; }
+    ol, ul { margin: 0 0 1rem 1.3rem; color: var(--ink-2); }
+    li { margin-bottom: 0.5rem; }
+    li strong, p strong { color: var(--ink); font-weight: 500; }
+    code { font-family: var(--mono); font-size: 0.85em; background: var(--paper-3); padding: 1px 6px; border-radius: 4px; }
+
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1.5rem 0 0.5rem; }
+    .flow .step { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.6rem 0.9rem; font-size: 0.82rem; line-height: 1.35; }
+    .flow .step b { display: block; font-family: var(--mono); font-weight: 500; font-size: 0.78rem; color: var(--accent); }
+    .flow .arrow { color: var(--ink-3); }
+    .caption { font-size: 0.82rem; color: var(--ink-3); margin-top: 0.5rem; }
+
+    figure { margin: 1.5rem 0 2rem; }
+    figure img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px; background: #fff; display: block; }
+    figcaption { font-size: 0.82rem; color: var(--ink-3); margin-top: 0.5rem; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 1rem 0 1.5rem; }
+    th, td { text-align: left; padding: 0.6rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+    th { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 400; }
+    td { color: var(--ink-2); }
+
+    .problem { background: var(--paper-2); border-left: 3px solid var(--amber); border-radius: 0 var(--radius) var(--radius) 0; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+    .problem h3 { font-family: var(--sans); font-size: 1rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .problem p { margin: 0; font-size: 0.92rem; }
+
+    .stack { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+    .stack span { font-family: var(--mono); font-size: 0.72rem; padding: 3px 10px; background: var(--accent-lt); color: var(--accent); border-radius: 20px; }
+
+    footer { background: #080808; color: rgba(245,242,236,0.45); padding: 2rem; text-align: center; font-size: 0.78rem; font-family: var(--mono); letter-spacing: 0.05em; }
+    footer a { color: rgba(245,242,236,0.6); text-decoration: none; }
+    footer a:hover { color: #6fcfa0; }
+
+    @media (max-width: 700px) {
+      .stats { grid-template-columns: 1fr 1fr; }
+      .flow { flex-direction: column; align-items: stretch; }
+      .flow .arrow { transform: rotate(90deg); text-align: center; }
+      table { font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="nav-inner">
+      <a class="nav-logo" href="index.html">K. I. Ede</a>
+      <a class="nav-back" href="index.html#projects">&larr; All projects</a>
+    </div>
+  </nav>
+
+  <main>
+    <p class="eyebrow">Backend &middot; Case study</p>
+    <h1>Cloud Resource <em>Log</em></h1>
+    <p class="lead">
+      A small cloud-cost tracker: a FastAPI service with JWT login, full CRUD for simulated cloud
+      instances and a live dashboard of CPU, memory, cost and uptime. It is deployed publicly, and
+      before it went public I audited it for secrets and found things I had to fix.
+    </p>
+
+    <div class="meta">
+      <div><strong>Role</strong>Backend developer (solo project)</div>
+      <div><strong>Date</strong>December 2026</div>
+      <div><strong>Status</strong>Live on Render, open source</div>
+    </div>
+
+    <div class="stack">
+      <span>Python</span><span>FastAPI</span><span>SQLAlchemy</span><span>SQLite</span><span>JWT</span><span>bcrypt</span><span>Plotly</span><span>Render</span>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://cloud-resource-log.onrender.com/dashboard" target="_blank" rel="noopener">&#9654; Live dashboard</a>
+      <a class="btn btn-outline" href="https://cloud-resource-log.onrender.com/docs" target="_blank" rel="noopener">API docs</a>
+      <a class="btn btn-outline" href="https://github.com/Kelechiede/cloud-resource-log" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-num">9</span><span class="stat-label">API endpoints</span></div>
+      <div class="stat"><span class="stat-num">4</span><span class="stat-label">Live charts</span></div>
+      <div class="stat"><span class="stat-num">8</span><span class="stat-label">Sample instances</span></div>
+      <div class="stat"><span class="stat-num">0</span><span class="stat-label">Secrets in the repo</span></div>
+    </div>
+
+    <h2>The problem</h2>
+    <p>
+      Cloud bills are hard to read when the numbers live in a console. I wanted a small service
+      that records what is running, what it costs and how long it has been up, and turns that
+      into one page a person can read at a glance. I used simulated data so the project can be
+      public without touching any real account.
+    </p>
+
+    <h2>What I built</h2>
+    <ol>
+      <li><strong>A REST API.</strong> Nine endpoints. Anyone can read instances; creating, updating and deleting need a login. Each instance returns its total cost (hourly cost multiplied by uptime).</li>
+      <li><strong>Authentication.</strong> Passwords are hashed with bcrypt. Login returns a signed JWT that expires after 60 minutes.</li>
+      <li><strong>A dashboard.</strong> Summary cards, four Plotly charts and a detail table with colour-coded status, all generated on the server from the database.</li>
+      <li><strong>Self-seeding data.</strong> On startup the app creates the demo account and sample instances if the database is empty.</li>
+    </ol>
+
+    <div class="flow" aria-label="System architecture">
+      <div class="step"><b>Browser / client</b>dashboard or API call</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>FastAPI</b>routes + JWT check</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>SQLAlchemy</b>models and sessions</div><span class="arrow">&rarr;</span>
+      <div class="step"><b>SQLite</b>admins, instances</div>
+    </div>
+    <p class="caption">Protected routes depend on a token check; read routes and the dashboard are public.</p>
+
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/cloud-resource-log/main/docs/screenshots/dashboard.png" alt="Cloud Resource Dashboard with summary cards and four charts for CPU, RAM, cost and uptime" loading="lazy" />
+      <figcaption>The live dashboard: totals at the top, then CPU, RAM, cost and uptime per instance. Bar colour in the CPU chart shows status.</figcaption>
+    </figure>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/cloud-resource-log/main/docs/screenshots/dashboard-table.png" alt="Instance details table with name, type, region, CPU, RAM, hourly cost, uptime, total cost and status badges" loading="lazy" />
+      <figcaption>The detail table. All instances are simulated.</figcaption>
+    </figure>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/cloud-resource-log/main/docs/screenshots/api-docs.png" alt="Swagger UI listing the nine endpoints, with padlocks on create, update and delete" loading="lazy" />
+      <figcaption>The generated API documentation. The padlocks mark the endpoints that need a login.</figcaption>
+    </figure>
+
+    <h2>Endpoints</h2>
+    <table>
+      <thead><tr><th>Method</th><th>Path</th><th>Access</th></tr></thead>
+      <tbody>
+        <tr><td>POST</td><td><code>/auth/register</code>, <code>/auth/login</code></td><td>Public</td></tr>
+        <tr><td>GET</td><td><code>/instances</code>, <code>/instances/{id}</code></td><td>Public</td></tr>
+        <tr><td>POST, PUT, DELETE</td><td><code>/instances</code>, <code>/instances/{id}</code></td><td>JWT required</td></tr>
+        <tr><td>GET</td><td><code>/dashboard</code></td><td>Public</td></tr>
+      </tbody>
+    </table>
+
+    <h2>What I found and fixed before publishing</h2>
+    <p>The app worked on my laptop. Making it safe to publish turned up four problems:</p>
+    <table>
+      <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr><td>The token-signing key was written in the source code</td><td>It is now read from an environment variable. Render generates it, and if it is missing the app creates a random one instead of a guessable default.</td></tr>
+        <tr><td>The seed script created an admin with my real password and email</td><td>It now creates a clearly fake public demo account.</td></tr>
+        <tr><td>Instance names were printed into the dashboard as raw HTML, and registration is open, so a visitor could inject a script</td><td>All text shown in the table is HTML-escaped. I tested it with a script tag in an instance name, and the page shows it as plain text.</td></tr>
+        <tr><td>Render&rsquo;s free tier wipes the database file on every restart</td><td>The app now seeds itself when the tables are empty, so the demo is never blank.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Problems I solved along the way</h2>
+    <div class="problem">
+      <h3>Dependency versions that break each other</h3>
+      <p>Recent <code>bcrypt</code> releases are known to break <code>passlib</code>. I pinned a compatible pair in <code>requirements.txt</code> and ran the app from a freshly built environment to confirm login works.</p>
+    </div>
+    <div class="problem">
+      <h3>A variable that hid a module</h3>
+      <p>My first escaping fix crashed the dashboard, because a local variable named <code>html</code> shadowed the <code>html</code> module. Running the real request path before shipping caught it, and I imported the function under another name.</p>
+    </div>
+    <div class="problem">
+      <h3>Keeping the repository clean</h3>
+      <p>The database file, virtual environment and cache folders are excluded, and I searched the project for the old key, password and email before the first commit. The commit author is a GitHub no-reply address, not a personal email.</p>
+    </div>
+
+    <h2>What I would add next</h2>
+    <ul>
+      <li>Automated pytest tests for login and CRUD, run in GitHub Actions.</li>
+      <li>PostgreSQL, so data survives restarts.</li>
+      <li>Pagination and filtering on the instance list, and rate limiting on login.</li>
+      <li>Closing open registration for a real deployment.</li>
+    </ul>
+
+    <p style="margin-top:2.5rem;font-size:0.88rem;color:var(--ink-3);">All data in this project is simulated. The demo runs on a free Render instance that sleeps when idle, so the first request can take up to a minute.</p>
+
+    <div class="actions" style="margin-top:1.5rem;">
+      <a class="btn btn-primary" href="https://cloud-resource-log.onrender.com/dashboard" target="_blank" rel="noopener">&#9654; Live dashboard</a>
+      <a class="btn btn-outline" href="https://github.com/Kelechiede/cloud-resource-log" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+      <a class="btn btn-outline" href="index.html#projects">&larr; Back to all projects</a>
+    </div>
+  </main>
+
+  <footer>
+    <p>
+      &copy; 2026 Kelechukwu Innocent Ede &nbsp;&middot;&nbsp;
+      <a href="mailto:info@kelechiededata.org">info@kelechiededata.org</a> &nbsp;&middot;&nbsp;
+      <a href="https://www.linkedin.com/in/kelechukwu-ede" target="_blank" rel="noopener">LinkedIn</a> &nbsp;&middot;&nbsp;
+      <a href="https://github.com/Kelechiede" target="_blank" rel="noopener">GitHub</a>
+    </p>
+  </footer>
+
+</body>
+</html>
