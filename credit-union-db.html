@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Credit Union Database — Kelechukwu Innocent Ede</title>
-  <meta name="description" content="A PostgreSQL database for a credit union: 3NF schema, 5 million transactions, and a month-end statement query made about 1,500 times faster with one composite index." />
+  <meta name="description" content="A PostgreSQL database for a credit union: 3NF schema, 5 million transactions, a month-end query made about 1,500 times faster, a deadlock-free transfer procedure and a JSONB audit trail." />
   <meta property="og:title" content="Credit Union Database — PostgreSQL query tuning on 5M rows" />
   <meta property="og:description" content="A database developer case study by Kelechukwu Innocent Ede: month-end query from 113 ms to 0.08 ms, reading 18 pages instead of 46,750." />
   <meta property="og:type" content="article" />
@@ -133,17 +133,18 @@
     <h1>Credit Union <em>Database</em></h1>
     <p class="lead">
       A PostgreSQL database for a small credit union, loaded with five million transactions.
-      One composite index made the month-end statement query about 1,500 times faster.
+      One composite index made the month-end statement query about 1,500 times faster, a stored
+      procedure moves money safely when two transfers collide, and a trigger records every balance change.
     </p>
 
     <div class="meta">
       <div><strong>Role</strong>Database developer (solo project)</div>
-      <div><strong>Date</strong>December 2026</div>
-      <div><strong>Status</strong>In progress: tuning done, security and recovery next</div>
+      <div><strong>Date</strong>December 2026 &ndash; January 2027</div>
+      <div><strong>Status</strong>In progress: tuning, transfers and audit done; security and recovery next</div>
     </div>
 
     <div class="stack">
-      <span>PostgreSQL 16</span><span>SQL</span><span>Query tuning</span><span>Indexing</span><span>Docker</span><span>DBeaver</span><span>Git</span>
+      <span>PostgreSQL 16</span><span>SQL</span><span>Query tuning</span><span>Indexing</span><span>PL/pgSQL</span><span>Concurrency</span><span>Triggers</span><span>JSONB</span><span>Docker</span><span>DBeaver</span><span>Git</span>
     </div>
 
     <div class="actions">
@@ -170,6 +171,8 @@
       <li><strong>A normalised schema.</strong> Branches, members, accounts and transactions in third normal form. Money is stored as <code>numeric(12,2)</code>, never as a float, and check constraints block negative balances and invalid account or transaction types.</li>
       <li><strong>Realistic volume.</strong> A seed script built with <code>generate_series</code> loads 5 branches, 50,000 members, 75,000 accounts and 5,000,000 transactions (472 MB) in about 48 seconds, so performance problems actually show.</li>
       <li><strong>A measured fix.</strong> I timed the month-end statement query with <code>EXPLAIN (ANALYZE, BUFFERS)</code>, added one composite index, and timed it again on the same account and month.</li>
+      <li><strong>Safe money transfers.</strong> A PL/pgSQL procedure, <code>transfer_funds</code>, that locks both accounts in a fixed order, checks the balance after locking, and writes the debit, credit and transaction rows as one unit.</li>
+      <li><strong>An audit trail.</strong> A trigger that records every insert, update and delete on accounts, with the whole row before and after as JSONB, who made the change and when.</li>
     </ol>
 
     <h2>Data model</h2>
@@ -239,6 +242,70 @@ Execution Time: 0.077 ms</pre>
       number of pages read is stable. That is the fairer comparison.
     </p>
 
+    <h2>Safe money transfers</h2>
+    <p>
+      Moving money has to be all or nothing, must never overdraw an account, and must stay correct
+      when two transfers touch the same accounts at the same moment. <code>cu.transfer_funds</code>
+      does this in four steps:
+    </p>
+    <ol>
+      <li><strong>Check the input.</strong> Reject zero, negative or missing amounts and transfers to the same account.</li>
+      <li><strong>Lock both accounts in a fixed order.</strong> <code>SELECT &hellip; FOR UPDATE</code>, lowest <code>account_id</code> first. Two opposite transfers (A&rarr;B and B&rarr;A) queue behind each other instead of deadlocking.</li>
+      <li><strong>Check the balance after locking.</strong> No other transfer can change it between the check and the debit, so two withdrawals can't both pass.</li>
+      <li><strong>Write everything together.</strong> Debit, credit and two transaction rows commit as one unit, or not at all.</li>
+    </ol>
+
+    <table>
+      <thead><tr><th>Test</th><th>Expected</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Transfer 100.00 from account 1 to 2</td><td>Balances move; 2 transaction rows</td><td><strong>2835.50 &rarr; 2735.50</strong> and <strong>14503.82 &rarr; 14603.82</strong></td></tr>
+        <tr><td>Overdraft of 9,999,999.00</td><td>Rejected, nothing changes</td><td>&ldquo;Insufficient funds&rdquo;; balances unchanged</td></tr>
+        <tr><td>Same account</td><td>Rejected</td><td>&ldquo;Cannot transfer to the same account&rdquo;</td></tr>
+        <tr><td>Negative amount</td><td>Rejected</td><td>&ldquo;Transfer amount must be positive&rdquo;</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Proof under concurrency: two sessions, one lock</h2>
+    <p>
+      To show the locking working, I opened two database sessions side by side. Session A locked
+      accounts 1 and 2 and held the lock. Session B then started the <em>opposite</em> transfer, 2&rarr;1.
+      PostgreSQL's own activity view showed B blocked on <code>Lock / transactionid</code>. When A
+      committed, B finished on its own, using the fresh balances.
+    </p>
+    <figure>
+      <img src="https://raw.githubusercontent.com/Kelechiede/credit-union-db/main/docs/images/locking-demo.png" alt="Two psql sessions: session A holds a FOR UPDATE lock, session B's opposite transfer waits 5 minutes 41 seconds, then completes with correct balances" loading="lazy" />
+      <figcaption>Session B waited 341,750 ms (5 min 41 s) for A's lock, then moved 50.00 exactly once: 2685.50 &rarr; 2735.50 and 14653.82 &rarr; 14603.82.</figcaption>
+    </figure>
+    <h2>Audit trail: every balance change recorded</h2>
+    <p>
+      Credit unions must be able to answer &ldquo;who changed this account, when, and from what to what?&rdquo;
+      An <code>AFTER INSERT OR UPDATE OR DELETE</code> trigger on <code>cu.accounts</code> writes each change
+      to <code>cu.audit_log</code> with the whole row before and after as JSONB, the database user and a
+      timestamp. The trigger runs inside the same transaction as the change, so a rolled-back or failed
+      change leaves no audit row: the log always matches what really happened.
+    </p>
+    <table>
+      <thead><tr><th>Test</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Transfer 25.00 from account 1 to 2</td><td>2 UPDATE rows: 2735.50 &rarr; 2710.50 and 14603.82 &rarr; 14628.82, same timestamp</td></tr>
+        <tr><td><code>UPDATE</code> then <code>ROLLBACK</code></td><td><strong>Nothing logged</strong></td></tr>
+        <tr><td>Failed overdraft</td><td><strong>Nothing logged</strong></td></tr>
+        <tr><td>Which columns changed?</td><td>A <code>jsonb_each</code> diff shows only <code>balance</code></td></tr>
+      </tbody>
+    </table>
+<pre>SELECT changed_at AT TIME ZONE 'America/St_Johns' AS changed_at_local,
+       changed_by, operation,
+       old_row-&gt;&gt;'balance' AS old_balance,
+       new_row-&gt;&gt;'balance' AS new_balance
+FROM cu.audit_log
+WHERE table_name = 'accounts' AND row_id = 1
+ORDER BY changed_at;
+
+    changed_at_local     | changed_by | operation | old_balance | new_balance
+-------------------------+------------+-----------+-------------+-------------
+ 2027-01-02 02:45:18.25  | de         | UPDATE    | <span class="hl">2735.50</span>     | <span class="ok">2710.50</span></pre>
+    <p class="caption">Stored in UTC, reported in St. John's time. An index on <code>(table_name, row_id, changed_at)</code> keeps one account's history fast as the log grows.</p>
+
     <h2>Problems I solved along the way</h2>
     <div class="problem">
       <h3>A test query that returned nothing</h3>
@@ -248,14 +315,23 @@ Execution Time: 0.077 ms</pre>
       <h3>Cold versus warm cache</h3>
       <p>The first run read most pages from disk (425 ms); later runs were served from memory (113&ndash;206 ms). I ran each query several times and report the warm-cache range, with the cold run listed separately.</p>
     </div>
+    <div class="problem">
+      <h3>Error messages missing from the saved test output</h3>
+      <p>psql writes errors to a separate stream from normal results, so my first saved file showed the successful tests but not the rejected ones, which are the real proof. Redirecting both streams together (<code>2&gt;&amp;1</code>) captured every error in the right order.</p>
+    </div>
+    <div class="problem">
+      <h3>A locking demo that didn't wait</h3>
+      <p>On my first attempt, session B finished in 45 ms. I had ended session A's transaction with <code>ROLLBACK</code> before starting B, which released the lock. Re-running in strict order (lock, then start B, then check, then commit) showed the wait clearly.</p>
+    </div>
 
     <h2>What comes next</h2>
     <ul class="roadmap">
       <li class="done">Normalised schema and ERD</li>
       <li class="done">Five-million-row seed</li>
       <li class="done">Query tuning with before-and-after evidence</li>
-      <li class="todo">A <code>transfer_funds</code> stored procedure with row locking and an overdraft check</li>
-      <li class="todo">An audit trail trigger recording each change as JSON</li>
+      <li class="done">A <code>transfer_funds</code> stored procedure with row locking and an overdraft check</li>
+      <li class="done">Two-session locking demo</li>
+      <li class="done">An audit trail trigger recording each change as JSON</li>
       <li class="todo">Roles, least privilege and row-level security by branch</li>
       <li class="todo">A scripted backup and restore drill</li>
       <li class="todo">Monthly partitioning of the transactions table</li>

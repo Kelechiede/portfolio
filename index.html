@@ -1000,12 +1000,14 @@
           <p class="project-title">Credit Union Database</p>
           <p class="project-desc">
             PostgreSQL database for a credit union with 5 million transactions. A composite index made
-            the month-end statement query about 1,500&times; faster (113 ms to 0.08 ms), reading 18 pages
-            instead of 46,750. Normalised schema, ERD and before-and-after query plans.
+            the month-end statement query about 1,500&times; faster (113 ms to 0.08 ms). A PL/pgSQL
+            transfer procedure with ordered row locking stays correct under concurrency (no deadlocks,
+            no lost updates), and a JSONB audit trail records every balance change.
           </p>
           <div class="project-stack">
-            <span>PostgreSQL</span><span>SQL</span><span>Indexing</span><span>Docker</span>
+            <span>PostgreSQL</span><span>PL/pgSQL</span><span>Indexing</span><span>Concurrency</span><span>Docker</span>
           </div>
+
           <div class="project-links">
             <a href="credit-union-db.html">&#9654; Case study</a>
             <a href="https://github.com/Kelechiede/credit-union-db" class="muted" target="_blank" rel="noopener">GitHub &rarr;</a>
