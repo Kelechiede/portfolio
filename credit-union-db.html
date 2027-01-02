@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Credit Union Database — Kelechukwu Innocent Ede</title>
-  <meta name="description" content="A PostgreSQL database for a credit union: 3NF schema, 5 million transactions, a month-end query made about 1,500 times faster, a deadlock-free transfer procedure and a JSONB audit trail." />
+  <meta name="description" content="A PostgreSQL database for a credit union: 3NF schema, 5 million transactions, a month-end query made about 1,500 times faster, a deadlock-free transfer procedure, a JSONB audit trail and row-level security by branch." />
   <meta property="og:title" content="Credit Union Database — PostgreSQL query tuning on 5M rows" />
   <meta property="og:description" content="A database developer case study by Kelechukwu Innocent Ede: month-end query from 113 ms to 0.08 ms, reading 18 pages instead of 46,750." />
   <meta property="og:type" content="article" />
@@ -134,17 +134,18 @@
     <p class="lead">
       A PostgreSQL database for a small credit union, loaded with five million transactions.
       One composite index made the month-end statement query about 1,500 times faster, a stored
-      procedure moves money safely when two transfers collide, and a trigger records every balance change.
+      procedure moves money safely when two transfers collide, a trigger records every balance change,
+      and row-level security lets each teller see only their own branch.
     </p>
 
     <div class="meta">
       <div><strong>Role</strong>Database developer (solo project)</div>
       <div><strong>Date</strong>December 2026 &ndash; January 2027</div>
-      <div><strong>Status</strong>In progress: tuning, transfers and audit done; security and recovery next</div>
+      <div><strong>Status</strong>In progress: tuning, transfers, audit and security done; recovery next</div>
     </div>
 
     <div class="stack">
-      <span>PostgreSQL 16</span><span>SQL</span><span>Query tuning</span><span>Indexing</span><span>PL/pgSQL</span><span>Concurrency</span><span>Triggers</span><span>JSONB</span><span>Docker</span><span>DBeaver</span><span>Git</span>
+      <span>PostgreSQL 16</span><span>SQL</span><span>Query tuning</span><span>Indexing</span><span>PL/pgSQL</span><span>Concurrency</span><span>Triggers</span><span>JSONB</span><span>Row-level security</span><span>Docker</span><span>DBeaver</span><span>Git</span>
     </div>
 
     <div class="actions">
@@ -173,6 +174,7 @@
       <li><strong>A measured fix.</strong> I timed the month-end statement query with <code>EXPLAIN (ANALYZE, BUFFERS)</code>, added one composite index, and timed it again on the same account and month.</li>
       <li><strong>Safe money transfers.</strong> A PL/pgSQL procedure, <code>transfer_funds</code>, that locks both accounts in a fixed order, checks the balance after locking, and writes the debit, credit and transaction rows as one unit.</li>
       <li><strong>An audit trail.</strong> A trigger that records every insert, update and delete on accounts, with the whole row before and after as JSONB, who made the change and when.</li>
+      <li><strong>Security by branch.</strong> Roles with least privilege and row-level security, so the database itself decides which rows each teller or auditor can see, and blocks any direct change to balances.</li>
     </ol>
 
     <h2>Data model</h2>
@@ -306,6 +308,38 @@ ORDER BY changed_at;
  2027-01-02 02:45:18.25  | de         | UPDATE    | <span class="hl">2735.50</span>     | <span class="ok">2710.50</span></pre>
     <p class="caption">Stored in UTC, reported in St. John's time. An index on <code>(table_name, row_id, changed_at)</code> keeps one account's history fast as the log grows.</p>
 
+    <h2>Security: who sees what</h2>
+    <p>
+      A teller at one branch should never see another branch's members, and nobody outside the
+      transfer process should be able to edit a balance. Instead of trusting every application to
+      filter correctly, the database enforces it:
+    </p>
+    <ul>
+      <li><strong>Group roles describe a job.</strong> <code>cu_teller</code> and <code>cu_auditor</code> hold the permissions; staff roles (<code>teller_b1</code>, <code>teller_b2</code>, <code>auditor1</code>) inherit them.</li>
+      <li><strong>Least privilege.</strong> Both jobs get read-only access. Only the owner can change balances or run <code>transfer_funds</code>.</li>
+      <li><strong>Row-level security.</strong> Policies on members, accounts and transactions show a teller only their own branch's rows. Auditors see every row, read-only, plus the audit log.</li>
+      <li><strong>No passwords in the repo.</strong> The demo roles can't log in; I tested each one with <code>SET ROLE</code>.</li>
+    </ul>
+    <table>
+      <thead><tr><th>Role</th><th>Members visible</th><th>Accounts</th><th>Transactions</th><th>Changes a balance</th></tr></thead>
+      <tbody>
+        <tr><td>Owner (baseline)</td><td>50,000 (5 branches &times; 10,000)</td><td>75,000</td><td>5,000,000+</td><td>Allowed</td></tr>
+        <tr><td>Teller, branch 1</td><td><strong>10,000</strong> (branch 1 only)</td><td><strong>15,000</strong></td><td><strong>1,000,419</strong></td><td>Permission denied</td></tr>
+        <tr><td>Teller, branch 2</td><td><strong>10,000</strong> (branch 2 only)</td><td>&mdash;</td><td>&mdash;</td><td>Permission denied</td></tr>
+        <tr><td>Auditor</td><td>50,000 (all branches)</td><td>&mdash;</td><td>&mdash;</td><td>Permission denied</td></tr>
+      </tbody>
+    </table>
+<pre><span class="ok">SET ROLE teller_b1;</span>
+SELECT member_id, branch_id FROM cu.members WHERE member_id = &lt;a branch-2 member&gt;;
+(0 rows)
+UPDATE cu.accounts SET balance = balance + 1000 WHERE account_id = 1;
+<span class="hl">ERROR:  permission denied for table accounts</span>
+SELECT count(*) FROM cu.audit_log;
+<span class="hl">ERROR:  permission denied for table audit_log</span>
+CALL cu.transfer_funds(1, 2, 1.00);
+<span class="hl">ERROR:  permission denied for procedure transfer_funds</span></pre>
+    <p class="caption">From the saved test output. A teller who knows another branch's member ID still gets nothing back.</p>
+
     <h2>Problems I solved along the way</h2>
     <div class="problem">
       <h3>A test query that returned nothing</h3>
@@ -323,6 +357,10 @@ ORDER BY changed_at;
       <h3>A locking demo that didn't wait</h3>
       <p>On my first attempt, session B finished in 45 ms. I had ended session A's transaction with <code>ROLLBACK</code> before starting B, which released the lock. Re-running in strict order (lock, then start B, then check, then commit) showed the wait clearly.</p>
     </div>
+    <div class="problem">
+      <h3>A security function that ran as the wrong user</h3>
+      <p>My first branch-lookup function was marked <code>SECURITY DEFINER</code>. Inside such a function, <code>current_user</code> is the function's owner, not the teller, so every teller policy matched nothing and tellers saw zero rows. It failed closed, which is the safe direction, but it was wrong. I made the function run as the caller and protected the staff-to-branch table with its own policy, so each teller can read only their own row.</p>
+    </div>
 
     <h2>What comes next</h2>
     <ul class="roadmap">
@@ -332,7 +370,7 @@ ORDER BY changed_at;
       <li class="done">A <code>transfer_funds</code> stored procedure with row locking and an overdraft check</li>
       <li class="done">Two-session locking demo</li>
       <li class="done">An audit trail trigger recording each change as JSON</li>
-      <li class="todo">Roles, least privilege and row-level security by branch</li>
+      <li class="done">Roles, least privilege and row-level security by branch</li>
       <li class="todo">A scripted backup and restore drill</li>
       <li class="todo">Monthly partitioning of the transactions table</li>
     </ul>

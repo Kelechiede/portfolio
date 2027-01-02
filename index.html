@@ -1001,11 +1001,11 @@
           <p class="project-desc">
             PostgreSQL database for a credit union with 5 million transactions. A composite index made
             the month-end statement query about 1,500&times; faster (113 ms to 0.08 ms). A PL/pgSQL
-            transfer procedure with ordered row locking stays correct under concurrency (no deadlocks,
-            no lost updates), and a JSONB audit trail records every balance change.
+            transfer procedure stays correct under concurrency, a JSONB audit trail records every balance
+            change, and row-level security limits each teller to their own branch.
           </p>
           <div class="project-stack">
-            <span>PostgreSQL</span><span>PL/pgSQL</span><span>Indexing</span><span>Concurrency</span><span>Docker</span>
+            <span>PostgreSQL</span><span>PL/pgSQL</span><span>Concurrency</span><span>Row-level security</span><span>Docker</span>
           </div>
 
           <div class="project-links">
